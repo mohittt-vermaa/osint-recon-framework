@@ -6,7 +6,8 @@ only data the server chooses to publish is read.
 """
 from __future__ import annotations
 
-from typing import Any, Dict, List
+from typing import Any
+from urllib.parse import urljoin, urlparse
 
 from bs4 import BeautifulSoup
 
@@ -19,7 +20,15 @@ OG_PROPERTIES = [
 TWITTER_PROPERTIES = ["twitter:title", "twitter:description", "twitter:image", "twitter:card"]
 
 
-async def extract(engine: ReconEngine, url: str) -> Dict[str, Any]:
+async def extract(engine: ReconEngine, url: str) -> dict[str, Any]:
+    parsed = urlparse(url)
+    if parsed.scheme not in {"http", "https"} or not parsed.netloc:
+        return {
+            "url": url,
+            "found": False,
+            "error": "URL must be an absolute http:// or https:// address",
+        }
+
     res = await engine.fetch(url, read_body=True)
 
     if res.error:
@@ -31,19 +40,19 @@ async def extract(engine: ReconEngine, url: str) -> Dict[str, Any]:
         return {"url": url, "found": False, "error": f"HTTP {res.status}"}
 
     soup = BeautifulSoup(res.body, "html.parser")
-    metadata: Dict[str, str] = {}
+    metadata: dict[str, str] = {}
 
     # Open Graph + Twitter Card tags (meta[property=...])
     for prop in OG_PROPERTIES + TWITTER_PROPERTIES:
         tag = soup.find("meta", attrs={"property": prop})
         if tag and tag.get("content"):
-            metadata[prop] = tag["content"].strip()
+            metadata[prop] = str(tag["content"]).strip()
 
     # Classic meta tags (meta[name=...])
     for name in ("description", "keywords", "author"):
         tag = soup.find("meta", attrs={"name": name})
         if tag and tag.get("content"):
-            metadata[name] = tag["content"].strip()
+            metadata[name] = str(tag["content"]).strip()
 
     # Page title
     title = soup.title.get_text(strip=True) if soup.title else None
@@ -52,13 +61,13 @@ async def extract(engine: ReconEngine, url: str) -> Dict[str, Any]:
     canonical = None
     link = soup.find("link", rel="canonical")
     if link and link.get("href"):
-        canonical = link["href"]
+        canonical = urljoin(url, str(link["href"]))
 
     # Any og:image alternatives served via rel=image_src
     if "og:image" not in metadata:
         img_link = soup.find("link", rel="image_src")
         if img_link and img_link.get("href"):
-            metadata["og:image"] = img_link["href"]
+            metadata["og:image"] = urljoin(url, str(img_link["href"]))
 
     found = bool(metadata or title)
     return {

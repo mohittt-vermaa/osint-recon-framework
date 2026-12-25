@@ -11,7 +11,13 @@ Thanks for considering it. Ground rules, kept short:
    PRs that add anything requiring someone else's credentials will be closed.
 5. Keep the async model intact — blocking calls (`requests`, `time.sleep`, sync file I/O in
    hot paths) don't belong in the modules.
-6. Style: whatever `ruff` accepts with default settings. No reformatting the world.
+6. Style: run the repository checks before submitting:
+
+   ```bash
+   python -m pip install -e ".[dev]"
+   ruff check .
+   python -m unittest discover -s tests -v
+   ```
 
 ## Ideas that are always welcome
 

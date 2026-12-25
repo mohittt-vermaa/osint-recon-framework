@@ -14,7 +14,8 @@ callers. Only publicly exposed profile data is retrieved.
 from __future__ import annotations
 
 import os
-from typing import Any, Dict, Optional
+from typing import Any
+from urllib.parse import quote
 
 from core.engine import ReconEngine
 
@@ -29,12 +30,12 @@ SUPPORTED_GAMES = ("freefire", "pubg")
 # --------------------------------------------------------------------------
 async def fetch_freefire(
     engine: ReconEngine, uid: str, lang: str = "en"
-) -> Dict[str, Any]:
+) -> dict[str, Any]:
     if not str(uid).isdigit():
         return {"game": "freefire", "found": False,
                 "error": "Free Fire lookup requires a numeric UID."}
 
-    url = FREEFIRE_PROVIDER.format(uid=uid, lang=lang)
+    url = FREEFIRE_PROVIDER.format(uid=quote(str(uid), safe=""), lang=quote(lang, safe=""))
     res, data = await engine.fetch_json(url, headers={"Accept": "application/json"})
 
     if res.error:
@@ -65,8 +66,8 @@ async def fetch_pubg(
     engine: ReconEngine,
     player_name: str,
     shard: str = "steam",
-    api_key: Optional[str] = None,
-) -> Dict[str, Any]:
+    api_key: str | None = None,
+) -> dict[str, Any]:
     api_key = api_key or os.getenv("PUBG_API_KEY", "").strip()
     if not api_key:
         return {
@@ -76,7 +77,9 @@ async def fetch_pubg(
                      "and put it in your .env file.",
         }
 
-    url = PUBG_PROVIDER.format(shard=shard, name=player_name)
+    url = PUBG_PROVIDER.format(
+        shard=quote(shard, safe=""), name=quote(player_name, safe="")
+    )
     headers = {"Authorization": f"Bearer {api_key}", "Accept": "application/vnd.api+json"}
     res, data = await engine.fetch_json(url, headers=headers)
 
@@ -119,9 +122,12 @@ async def lookup(
     identifier: str,
     shard: str = "steam",
     lang: str = "en",
-    api_key: Optional[str] = None,
-) -> Dict[str, Any]:
+    api_key: str | None = None,
+) -> dict[str, Any]:
     game = (game or "").strip().lower()
+    identifier = str(identifier).strip()
+    if not identifier:
+        return {"game": game, "found": False, "error": "Identifier cannot be empty."}
     if game in ("freefire", "ff", "ffmax", "freefiremax"):
         return await fetch_freefire(engine, identifier, lang=lang)
     if game == "pubg":

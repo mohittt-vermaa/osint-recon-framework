@@ -154,7 +154,7 @@ class CinePainter:
         shown = QUESTION[:n]
         tf = font(F_SANS, 30 * s)
         d.text((bx0 + 86 * s, by0 + 26 * s), shown, font=tf, fill=WHITE)
-        if n < len(QUESTION) or int(t * 2.4) % 2 == 0 and t < 4.6:
+        if n < len(QUESTION) or (int(t * 2.4) % 2 == 0 and t < 4.6):
             tw = tf.getlength(shown)
             d.rectangle((bx0 + 86 * s + tw + 4 * s, by0 + 26 * s, bx0 + 90 * s + tw, by0 + 26 * s + 34 * s), fill=WHITE)
 

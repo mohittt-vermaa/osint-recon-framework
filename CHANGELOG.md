@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased
+
+- Modernized for Python 3.10+ with `pyproject.toml`, Ruff, EditorConfig,
+  GitHub Actions CI, Dependabot, and offline unit tests.
+- Added validation for engine/CLI limits and platform configuration.
+- URL-encode usernames and provider/API parameters.
+- Metadata extraction now accepts only absolute HTTP(S) URLs and resolves
+  relative canonical/image URLs.
+- Breach checks now report lookup failure as unknown instead of “no match” and
+  no longer expose the full SHA-1 digest in reports or Telegram output.
+- JSON reports are written atomically, and report-save failures return a
+  non-zero CLI status.
+
 ## v1.1.0 — 2026-09-12
 
 - One-shot installers for every environment: `install.sh` (Linux / macOS / Termux),
