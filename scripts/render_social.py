@@ -17,8 +17,8 @@ from __future__ import annotations
 import subprocess
 from pathlib import Path
 
-from PIL import Image, ImageDraw, ImageFont
 import qrcode
+from PIL import Image, ImageDraw, ImageFont
 
 ROOT = Path(__file__).resolve().parents[1]
 SOCIAL = ROOT / "social"
@@ -64,9 +64,9 @@ def bg(W: int, H: int, dim_top: int = 90, dim_bottom: int = 170) -> Image.Image:
     img = Image.open(BG_RAW).convert("RGB")
     scale = max(W / img.width, H / img.height)
     img = img.resize((int(img.width * scale), int(img.height * scale)))
-    l = (img.width - W) // 2
+    left = (img.width - W) // 2
     t = (img.height - H) // 2
-    img = img.crop((l, t, l + W, t + H)).convert("RGBA")
+    img = img.crop((left, t, left + W, t + H)).convert("RGBA")
     ov = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     d = ImageDraw.Draw(ov)
     for y in range(H):
@@ -259,9 +259,9 @@ def encode(frames: list[Path], out: Path, W: int, H: int) -> None:
         import imageio_ffmpeg
         ffmpeg = imageio_ffmpeg.get_ffmpeg_exe()
 
-    inputs, filters, prev = [], [], None
+    inputs, filters = [], []
     off = 0.0
-    for i, (fp, dur) in enumerate(zip(frames, DURS)):
+    for i, (fp, dur) in enumerate(zip(frames, DURS, strict=True)):
         inputs += ["-loop", "1", "-framerate", "24", "-t", f"{dur:.2f}", "-i", str(fp)]
         filters.append(f"[{i}:v]zoompan=z='min(zoom+0.0007,1.12)':d=1:s={W}x{H},format=yuv420p[v{i}]")
     chain = []

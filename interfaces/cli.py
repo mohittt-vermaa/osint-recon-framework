@@ -11,8 +11,9 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import os
 import sys
-from typing import List, Optional
+from typing import Any
 
 try:  # optional .env support
     from dotenv import load_dotenv
@@ -23,7 +24,7 @@ except ImportError:
 
 from core import __version__, logger
 from core.engine import ReconEngine
-from core.utils import REPO_ROOT, RESULTS_DIR, save_json
+from core.utils import print_kv, save_json
 from modules import breach_checker, game_stats, metadata_extractor, username_recon
 
 STATE_ICONS = {
@@ -45,6 +46,30 @@ EXAMPLES = """examples:
 """
 
 
+def _bounded_float(minimum: float, maximum: float):
+    def parse(value: str) -> float:
+        number = float(value)
+        if not minimum <= number <= maximum:
+            raise argparse.ArgumentTypeError(
+                f"value must be between {minimum:g} and {maximum:g}"
+            )
+        return number
+
+    return parse
+
+
+def _bounded_int(minimum: int, maximum: int):
+    def parse(value: str) -> int:
+        number = int(value)
+        if not minimum <= number <= maximum:
+            raise argparse.ArgumentTypeError(
+                f"value must be between {minimum} and {maximum}"
+            )
+        return number
+
+    return parse
+
+
 # --------------------------------------------------------------------------
 # parser
 # --------------------------------------------------------------------------
@@ -56,10 +81,10 @@ def build_parser() -> argparse.ArgumentParser:
         formatter_class=argparse.RawDescriptionHelpFormatter,
     )
     parser.add_argument("--version", action="version", version=f"ORF-5 {__version__}")
-    parser.add_argument("--timeout", type=float, default=15.0, help="total request timeout in seconds (default: 15)")
-    parser.add_argument("--connect-timeout", type=float, default=8.0, help="connect timeout in seconds (default: 8)")
-    parser.add_argument("--concurrency", type=int, default=20, help="max parallel requests (default: 20)")
-    parser.add_argument("--retries", type=int, default=2, help="retries per failed request (default: 2)")
+    parser.add_argument("--timeout", type=_bounded_float(0.1, 120), default=15.0, help="total request timeout in seconds (default: 15)")
+    parser.add_argument("--connect-timeout", type=_bounded_float(0.1, 60), default=8.0, help="connect timeout in seconds (default: 8)")
+    parser.add_argument("--concurrency", type=_bounded_int(1, 100), default=20, help="max parallel requests (default: 20)")
+    parser.add_argument("--retries", type=_bounded_int(0, 5), default=2, help="retries per failed request (default: 2)")
 
     sub = parser.add_subparsers(dest="command", required=True, metavar="COMMAND")
 
@@ -99,10 +124,16 @@ def engine_from_args(args: argparse.Namespace) -> ReconEngine:
     )
 
 
-def _maybe_save(path: Optional[str], data) -> None:
-    if path:
+def _maybe_save(path: str | None, data: Any) -> bool:
+    if not path:
+        return True
+    try:
         saved = save_json(path, data)
-        logger.info(f"Report saved to {saved}")
+    except (OSError, TypeError, ValueError) as exc:
+        logger.error(f"Could not save report to {path}: {exc}")
+        return False
+    logger.info(f"Report saved to {saved}")
+    return True
 
 
 # --------------------------------------------------------------------------
@@ -118,7 +149,7 @@ async def cmd_username(args: argparse.Namespace) -> int:
     try:
         platforms = username_recon.load_platforms(platforms_path) if platforms_path \
             else username_recon.load_platforms()
-    except Exception as exc:  # noqa: BLE001
+    except Exception as exc:
         logger.error(f"Cannot load platforms file: {exc}")
         return 2
 
@@ -141,16 +172,18 @@ async def cmd_username(args: argparse.Namespace) -> int:
 
     summary = username_recon.summarize(results)
     print()
-    logger.ok(f"Done. " + "  ".join(f"{k}: {v}" for k, v in sorted(summary.items())))
+    logger.ok("Done. " + "  ".join(f"{k}: {v}" for k, v in sorted(summary.items())))
     found = [r for r in results if r.state == username_recon.FOUND]
     if found:
         logger.ok("Profiles found:")
         for r in found:
             print(f"      {r.url}")
 
-    _maybe_save(args.output, {"username": username, "summary": summary,
-                              "results": [r.to_dict() for r in results]})
-    return 0
+    saved = _maybe_save(
+        args.output,
+        {"username": username, "summary": summary, "results": [r.to_dict() for r in results]},
+    )
+    return 0 if saved else 1
 
 
 async def cmd_gamestats(args: argparse.Namespace) -> int:
@@ -168,8 +201,6 @@ async def cmd_gamestats(args: argparse.Namespace) -> int:
         return 1
 
     logger.ok(f"{report['game']} public profile ({report.get('provider', 'n/a')}):")
-    from core.utils import print_kv
-
     print_kv(report.get("data", {}), indent=4)
     return 0
 
@@ -188,13 +219,10 @@ async def cmd_metadata(args: argparse.Namespace) -> int:
         logger.info(f"Canonical: {report['canonical']}")
     metadata = report.get("metadata", {})
     if metadata:
-        from core.utils import print_kv
-
         print_kv(metadata, indent=2)
     else:
         logger.warn("No Open Graph / meta tags found on this page.")
-    _maybe_save(args.output, report)
-    return 0
+    return 0 if _maybe_save(args.output, report) else 1
 
 
 async def cmd_breach(args: argparse.Namespace) -> int:
@@ -223,13 +251,10 @@ async def cmd_breach(args: argparse.Namespace) -> int:
         else:
             logger.ok("Account not listed in any HIBP breach.")
 
-    _maybe_save(args.output, report)
-    return 0
+    return 0 if _maybe_save(args.output, report) else 1
 
 
 async def cmd_bot(args: argparse.Namespace) -> int:
-    import os
-
     from interfaces.telegram_bot import run_bot
 
     token = args.token or os.getenv("TELEGRAM_BOT_TOKEN", "").strip()
@@ -239,7 +264,7 @@ async def cmd_bot(args: argparse.Namespace) -> int:
     logger.info("Starting Telegram bot (Ctrl+C to stop) …")
     try:
         await run_bot(token)
-    except Exception as exc:  # noqa: BLE001
+    except Exception as exc:
         logger.error(f"Bot stopped: {exc}")
         return 1
     return 0
@@ -257,11 +282,25 @@ HANDLERS = {
 }
 
 
-async def run_cli(argv: Optional[List[str]] = None) -> int:
+async def run_cli(argv: list[str] | None = None) -> int:
     argv = sys.argv[1:] if argv is None else argv
     parser = build_parser()
     args = parser.parse_args(argv)
 
+    if args.connect_timeout > args.timeout:
+        parser.error("--connect-timeout cannot exceed --timeout")
+
     logger.banner()
     handler = HANDLERS[args.command]
     return await handler(args)
+
+
+def main() -> None:
+    """Synchronous console-script entry point."""
+    if sys.platform == "win32":
+        asyncio.set_event_loop_policy(asyncio.WindowsSelectorEventLoopPolicy())
+    try:
+        raise SystemExit(asyncio.run(run_cli()))
+    except KeyboardInterrupt:
+        print("\n[!] Interrupted by user. Exiting cleanly.")
+        raise SystemExit(130) from None
