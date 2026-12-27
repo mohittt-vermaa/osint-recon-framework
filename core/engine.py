@@ -14,15 +14,16 @@ Every method is non-blocking; callers ``await`` results.
 from __future__ import annotations
 
 import asyncio
+import json
 import random
 import time
 from dataclasses import dataclass, field
-from typing import Any, Dict, List, Optional
+from typing import Any
 
 import aiohttp
 
 #: Rotating pool of current desktop browser User-Agents (Windows + Linux).
-USER_AGENTS: List[str] = [
+USER_AGENTS: list[str] = [
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36",
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/123.0.0.0 Safari/537.36 Edg/123.0.2420.81",
     "Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:125.0) Gecko/20100101 Firefox/125.0",
@@ -42,17 +43,17 @@ BLOCKED_STATUS_CODES = {401, 403, 429, 451, 503}
 RETRY_STATUS_CODES = {500, 502, 504}
 
 
-@dataclass
+@dataclass(slots=True)
 class ProbeResult:
     """Outcome of a single HTTP probe."""
 
     url: str
     status: int = 0
     blocked: bool = False
-    error: Optional[str] = None
+    error: str | None = None
     elapsed_ms: int = 0
     body: str = ""
-    headers: Dict[str, str] = field(default_factory=dict)
+    headers: dict[str, str] = field(default_factory=dict)
 
     @property
     def ok(self) -> bool:
@@ -74,18 +75,27 @@ class ReconEngine:
         total_timeout: float = 15.0,
         connect_timeout: float = 8.0,
         retries: int = 2,
-        user_agents: Optional[List[str]] = None,
+        user_agents: list[str] | None = None,
     ) -> None:
+        if max_concurrency < 1:
+            raise ValueError("max_concurrency must be at least 1")
+        if total_timeout <= 0 or connect_timeout <= 0:
+            raise ValueError("timeouts must be positive")
+        if connect_timeout > total_timeout:
+            raise ValueError("connect_timeout cannot exceed total_timeout")
+        if retries < 0:
+            raise ValueError("retries cannot be negative")
+
         self.max_concurrency = max_concurrency
         self.total_timeout = total_timeout
         self.connect_timeout = connect_timeout
         self.retries = retries
         self.user_agents = list(user_agents) if user_agents else list(USER_AGENTS)
-        self._session: Optional[aiohttp.ClientSession] = None
-        self._semaphore: Optional[asyncio.Semaphore] = None
+        self._session: aiohttp.ClientSession | None = None
+        self._semaphore: asyncio.Semaphore | None = None
 
     # -- lifecycle ---------------------------------------------------------
-    async def __aenter__(self) -> "ReconEngine":
+    async def __aenter__(self) -> ReconEngine:
         connector = aiohttp.TCPConnector(
             limit=self.max_concurrency,
             ttl_dns_cache=300,
@@ -106,7 +116,7 @@ class ReconEngine:
             self._session = None
         self._semaphore = None
 
-    def _random_headers(self, extra: Optional[Dict[str, str]] = None) -> Dict[str, str]:
+    def _random_headers(self, extra: dict[str, str] | None = None) -> dict[str, str]:
         headers = {
             "User-Agent": random.choice(self.user_agents),
             "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
@@ -122,7 +132,7 @@ class ReconEngine:
         self,
         url: str,
         method: str = "GET",
-        headers: Optional[Dict[str, str]] = None,
+        headers: dict[str, str] | None = None,
         read_body: bool = True,
         allow_redirects: bool = True,
     ) -> ProbeResult:
@@ -131,7 +141,7 @@ class ReconEngine:
             raise RuntimeError("ReconEngine must be used inside `async with`.")
 
         merged_headers = self._random_headers(headers)
-        last_error: Optional[str] = None
+        last_error: str | None = None
 
         for attempt in range(self.retries + 1):
             assert self._semaphore is not None
@@ -163,11 +173,11 @@ class ReconEngine:
                             body=body,
                             headers=dict(resp.headers),
                         )
-                except asyncio.TimeoutError:
+                except (asyncio.TimeoutError, TimeoutError):
                     last_error = "timeout"
                 except aiohttp.ClientError as exc:
                     last_error = f"{type(exc).__name__}: {exc}"
-                except Exception as exc:  # noqa: BLE001 — never crash a scan
+                except Exception as exc:
                     last_error = f"Unexpected: {type(exc).__name__}: {exc}"
 
             if attempt < self.retries:
@@ -179,14 +189,12 @@ class ReconEngine:
         self,
         url: str,
         method: str = "GET",
-        headers: Optional[Dict[str, str]] = None,
-    ) -> tuple[ProbeResult, Optional[Any]]:
+        headers: dict[str, str] | None = None,
+    ) -> tuple[ProbeResult, Any | None]:
         """Fetch a URL and best-effort parse the body as JSON."""
         res = await self.fetch(url, method=method, headers=headers, read_body=True)
         if res.error or not res.body:
             return res, None
-        import json
-
         try:
             return res, json.loads(res.body)
         except (json.JSONDecodeError, ValueError):

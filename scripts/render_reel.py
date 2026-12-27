@@ -120,7 +120,6 @@ def make_beat(path: Path, dur: float, sr: int = 44100) -> Path:
     t_h = np.arange(int(0.06 * sr)) / sr
     hat = rng.standard_normal(len(t_h)) * np.exp(-60 * t_h) * 0.18
     t_c = np.arange(int(0.35 * sr)) / sr
-    cow_freqs = [(587.33, 845.0)]
 
     def cowbell(f1, f2):
         sq = np.sign(np.sin(2 * np.pi * f1 * t_c)) + np.sign(np.sin(2 * np.pi * f2 * t_c))
@@ -133,9 +132,9 @@ def make_beat(path: Path, dur: float, sr: int = 44100) -> Path:
     bar = 0
     while t < dur:
         add(kick, t)
-        if int(round(t / beat)) % 2 == 1:
+        if round(t / beat) % 2 == 1:
             add(snare, t)
-        add(hat * (1.0 if int(round(t / (beat / 2))) % 2 == 0 else 0.6), t)
+        add(hat * (1.0 if round(t / (beat / 2)) % 2 == 0 else 0.6), t)
         t += beat / 2
 
     t = 0.0
@@ -288,9 +287,12 @@ class Painter:
                 fnt = fb if bold else f
                 self.chrome_text(d, x + xoff, y, shown, fnt, COL[color])
                 x += fnt.getlength(text)
-            if typed and local < len(segments[0][0].replace("$ ", "")) / 30.0 + 0.6:
-                if int(t * 3) % 2 == 0:
-                    d.rectangle((x + 4 * s, y, x + 4 * s + 18 * s, y + 34 * s), fill=GREEN)
+            if (
+                typed
+                and local < len(segments[0][0].replace("$ ", "")) / 30.0 + 0.6
+                and int(t * 3) % 2 == 0
+            ):
+                d.rectangle((x + 4 * s, y, x + 4 * s + 18 * s, y + 34 * s), fill=GREEN)
             y += lh
 
         # exposed flash for breach scene
@@ -368,7 +370,7 @@ def render_video(W: int, H: int, out: Path, wav: Path) -> None:
         acc += sc["dur"]
 
     while t < DUR - 1e-9:
-        scene = next(sc for sc, st in zip(SCENES, starts) if st <= t < st + sc["dur"])
+        scene = next(sc for sc, st in zip(SCENES, starts, strict=True) if st <= t < st + sc["dur"])
         t_scene = t - starts[SCENES.index(scene)]
         img = painter.frame(t, scene, t_scene)
         try:

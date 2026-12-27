@@ -11,6 +11,7 @@ Usage:
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import sys
 from pathlib import Path
 
@@ -26,10 +27,8 @@ def main() -> None:
     # Force UTF-8 consoles (Windows cmd.exe chokes on Unicode otherwise).
     for stream in (sys.stdout, sys.stderr):
         if hasattr(stream, "reconfigure"):
-            try:
+            with contextlib.suppress(Exception):
                 stream.reconfigure(encoding="utf-8", errors="replace")
-            except Exception:
-                pass
 
     from interfaces.cli import run_cli
 
@@ -37,7 +36,7 @@ def main() -> None:
         raise SystemExit(asyncio.run(run_cli(sys.argv[1:])))
     except KeyboardInterrupt:
         print("\n[!] Interrupted by user. Exiting cleanly.")
-        raise SystemExit(130)
+        raise SystemExit(130) from None
 
 
 if __name__ == "__main__":

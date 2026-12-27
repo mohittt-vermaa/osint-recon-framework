@@ -2,11 +2,12 @@
 
 <img src="docs/assets/banner.png" alt="ORF-5 — async 5-in-1 OSINT & reconnaissance framework" width="100%" />
 
-![Python](https://img.shields.io/badge/python-3.9%2B-blue?logo=python&logoColor=white)
+![Python](https://img.shields.io/badge/python-3.10%2B-blue?logo=python&logoColor=white)
 ![Platforms](https://img.shields.io/badge/platforms-Windows%20%7C%20Linux%20%7C%20macOS%20%7C%20Termux-lightgrey)
 ![Engine](https://img.shields.io/badge/engine-asyncio%20%2B%20aiohttp-orange)
 ![Telegram](https://img.shields.io/badge/telegram%20bot-aiogram%203-2CA5E0?logo=telegram&logoColor=white)
 ![License](https://img.shields.io/badge/license-MIT-green)
+[![CI](https://github.com/mohittt-vermaa/osint-recon-framework/actions/workflows/ci.yml/badge.svg)](https://github.com/mohittt-vermaa/osint-recon-framework/actions/workflows/ci.yml)
 [![Website](https://img.shields.io/badge/site-mohittt--vermaa.github.io-0d9488)](https://mohittt-vermaa.github.io/osint-recon-framework/)
 [![Codespaces](https://img.shields.io/badge/run%20in-GitHub%20Codespaces-1f6feb?logo=github)](https://codespaces.new/mohittt-vermaa/osint-recon-framework)
 
@@ -69,7 +70,7 @@ Real CLI output, rendered straight from actual sessions (regenerate any time wit
 
 ## Requirements
 
-- Python **3.9 or newer** (3.11+ recommended)
+- Python **3.10 or newer** (3.12+ recommended)
 - An internet connection
 - Optional keys, only if you want the extras:
 
@@ -211,6 +212,7 @@ python main.py --version
 ```
 
 Tuning knobs for every command: `--timeout`, `--connect-timeout`, `--concurrency`, `--retries`.
+Values are validated and bounded so a typo cannot create an unbounded scan.
 
 ## Telegram bot
 
@@ -254,6 +256,20 @@ are handled with the body rules — see their entries for examples. No code chan
 - [ ] Proxy support (`--proxy`)
 - [x] Termux compatibility
 - [x] JSON exports for every module
+
+## Development
+
+ORF-5 uses modern Python packaging metadata (`pyproject.toml`), Ruff, Dependabot,
+and GitHub Actions CI across Python 3.10–3.13. The offline test suite uses fake
+engines and never contacts real accounts or services:
+
+```bash
+python -m pip install -e ".[dev]"
+ruff check .
+python -m compileall -q main.py core interfaces modules scripts tests
+python -m unittest discover -s tests -v
+python main.py --help
+```
 
 ## Contributing
 

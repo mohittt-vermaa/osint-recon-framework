@@ -7,8 +7,10 @@ live in ``config/platforms.json`` (fully configurable, no code changes needed).
 from __future__ import annotations
 
 import asyncio
+from collections.abc import Awaitable, Callable
 from dataclasses import asdict, dataclass
-from typing import Any, Awaitable, Callable, Dict, List, Optional
+from typing import Any
+from urllib.parse import quote
 
 from core.engine import ReconEngine
 from core.utils import DEFAULT_PLATFORMS_FILE, load_json
@@ -20,10 +22,10 @@ BLOCKED = "BLOCKED"
 UNKNOWN = "UNKNOWN"
 ERROR = "ERROR"
 
-ProgressCB = Optional[Callable[["PlatformResult"], Awaitable[None]]]
+ProgressCB = Callable[["PlatformResult"], Awaitable[None]] | None
 
 
-@dataclass
+@dataclass(slots=True)
 class PlatformResult:
     platform: str
     category: str
@@ -31,19 +33,37 @@ class PlatformResult:
     status: int
     state: str
     elapsed_ms: int
-    error: Optional[str] = None
+    error: str | None = None
 
-    def to_dict(self) -> Dict[str, Any]:
+    def to_dict(self) -> dict[str, Any]:
         return asdict(self)
 
 
-def load_platforms(path: Any = DEFAULT_PLATFORMS_FILE) -> List[Dict[str, Any]]:
+def load_platforms(path: Any = DEFAULT_PLATFORMS_FILE) -> list[dict[str, Any]]:
     """Load platform definitions and merge per-entry defaults."""
     raw = load_json(path)
+    if not isinstance(raw, dict):
+        raise ValueError("Platforms file must contain a JSON object.")
+
     defaults = raw.get("defaults", {})
+    if not isinstance(defaults, dict):
+        raise ValueError("Platforms 'defaults' must be a JSON object.")
     default_match = defaults.get("match", {})
-    platforms: List[Dict[str, Any]] = []
-    for entry in raw.get("platforms", []):
+    if not isinstance(default_match, dict):
+        raise ValueError("Platforms 'defaults.match' must be a JSON object.")
+
+    entries = raw.get("platforms", [])
+    if not isinstance(entries, list):
+        raise ValueError("Platforms 'platforms' must be a JSON array.")
+
+    platforms: list[dict[str, Any]] = []
+    for entry in entries:
+        if not isinstance(entry, dict):
+            raise ValueError("Each platform entry must be a JSON object.")
+        if not entry.get("name") or not entry.get("url"):
+            raise ValueError("Each platform entry needs a non-empty 'name' and 'url'.")
+        if not isinstance(entry.get("match", {}), dict):
+            raise ValueError(f"Platform {entry['name']!r} has an invalid 'match' object.")
         merged = dict(defaults)
         merged.update(entry)
         match = dict(default_match)
@@ -53,7 +73,7 @@ def load_platforms(path: Any = DEFAULT_PLATFORMS_FILE) -> List[Dict[str, Any]]:
     return platforms
 
 
-def _classify(probe, match: Dict[str, Any]) -> str:
+def _classify(probe, match: dict[str, Any]) -> str:
     """Turn a ProbeResult into a verdict using the platform's match rules."""
     if probe.error:
         return ERROR
@@ -76,9 +96,9 @@ def _classify(probe, match: Dict[str, Any]) -> str:
 
 
 async def probe_platform(
-    engine: ReconEngine, platform: Dict[str, Any], username: str
+    engine: ReconEngine, platform: dict[str, Any], username: str
 ) -> PlatformResult:
-    url = platform["url"].format(username=username)
+    url = platform["url"].format(username=quote(username, safe=""))
     probe = await engine.fetch(
         url,
         method=platform.get("method", "GET"),
@@ -103,13 +123,13 @@ _STATE_ORDER = {FOUND: 0, UNKNOWN: 1, BLOCKED: 2, NOT_FOUND: 3, ERROR: 4}
 async def scan(
     engine: ReconEngine,
     username: str,
-    platforms: Optional[List[Dict[str, Any]]] = None,
+    platforms: list[dict[str, Any]] | None = None,
     progress_cb: ProgressCB = None,
-) -> List[PlatformResult]:
+) -> list[PlatformResult]:
     """Probe every platform concurrently and return sorted verdicts."""
     platforms = platforms if platforms is not None else load_platforms()
 
-    async def _worker(p: Dict[str, Any]) -> PlatformResult:
+    async def _worker(p: dict[str, Any]) -> PlatformResult:
         result = await probe_platform(engine, p, username)
         if progress_cb is not None:
             await progress_cb(result)
@@ -119,8 +139,8 @@ async def scan(
     return sorted(results, key=lambda r: (_STATE_ORDER.get(r.state, 9), r.platform.lower()))
 
 
-def summarize(results: List[PlatformResult]) -> Dict[str, int]:
-    summary: Dict[str, int] = {}
+def summarize(results: list[PlatformResult]) -> dict[str, int]:
+    summary: dict[str, int] = {}
     for r in results:
         summary[r.state] = summary.get(r.state, 0) + 1
     return summary

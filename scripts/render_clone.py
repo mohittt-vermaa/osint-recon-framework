@@ -80,7 +80,7 @@ def clip_splash(t):
     ix, iy, ir = 640, 300, 86
     glow = Image.new("RGB", (BW, BH), (0, 0, 0))
     gd = ImageDraw.Draw(glow)
-    for col, rad, al in (((30, 120, 255), 150, 120), ((255, 140, 60), 120, 90), ((60, 220, 160), 100, 80)):
+    for col, rad, _al in (((30, 120, 255), 150, 120), ((255, 140, 60), 120, 90), ((60, 220, 160), 100, 80)):
         gd.rounded_rectangle((ix - rad + 40, iy - rad, ix + rad, iy + rad - 20), radius=60, fill=col)
     glow = glow.filter(ImageFilter.GaussianBlur(60))
     img.paste(Image.blend(img, glow, 0.55), (0, 0))
@@ -94,7 +94,7 @@ def clip_splash(t):
 def clip_terminal(t, title, lines, accent):
     img = Image.new("RGB", (BW, BH), (10, 13, 18))
     d = ImageDraw.Draw(img, "RGBA")
-    bar, s = PK.terminal_box(img, d, (24, 20, BW - 24, BH - 20), title)
+    bar, _s = PK.terminal_box(img, d, (24, 20, BW - 24, BH - 20), title)
     PK.type_lines(d, 60, 20 + bar + 22, lines, t, 52, 25)
     return img
 

@@ -5,7 +5,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
-from typing import Any, Dict, Iterable, List
+from typing import Any
 
 #: Repository root (the folder that contains main.py).
 REPO_ROOT = Path(__file__).resolve().parents[1]
@@ -14,16 +14,21 @@ DEFAULT_PLATFORMS_FILE = REPO_ROOT / "config" / "platforms.json"
 RESULTS_DIR = REPO_ROOT / "results"
 
 
-def load_json(path: Path | str) -> Dict[str, Any]:
-    with open(path, "r", encoding="utf-8") as fh:
+def load_json(path: Path | str) -> Any:
+    """Load a UTF-8 JSON document."""
+    with Path(path).open(encoding="utf-8") as fh:
         return json.load(fh)
 
 
 def save_json(path: Path | str, data: Any) -> Path:
+    """Write JSON atomically so an interrupted run cannot truncate a report."""
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
-    with open(path, "w", encoding="utf-8") as fh:
+    temporary = path.with_suffix(f"{path.suffix}.tmp")
+    with temporary.open("w", encoding="utf-8") as fh:
         json.dump(data, fh, indent=2, ensure_ascii=False)
+        fh.write("\n")
+    temporary.replace(path)
     return path
 
 
@@ -32,12 +37,14 @@ def sha1_hex(value: str) -> str:
     return hashlib.sha1(value.encode("utf-8", "ignore")).hexdigest().upper()
 
 
-def chunk_text(text: str, size: int = 4000) -> List[str]:
+def chunk_text(text: str, size: int = 4000) -> list[str]:
     """Split long text into chunks that fit Telegram's 4096-char limit."""
+    if size <= 0:
+        raise ValueError("chunk size must be positive")
     return [text[i : i + size] for i in range(0, len(text), size)] or [""]
 
 
-def print_kv(data: Dict[str, Any], indent: int = 2) -> None:
+def print_kv(data: dict[str, Any], indent: int = 2) -> None:
     """Pretty-print a flat/nested dict for the CLI."""
     pad = " " * indent
     for key, value in data.items():
@@ -52,6 +59,6 @@ def print_kv(data: Dict[str, Any], indent: int = 2) -> None:
             print(f"{pad}{key}: {value}")
 
 
-def env(name: str) -> str:
+def env(name: str, default: str = "") -> str:
     """Read an environment variable (works with or without python-dotenv)."""
-    return os.getenv(name, "").strip()
+    return os.getenv(name, default).strip()

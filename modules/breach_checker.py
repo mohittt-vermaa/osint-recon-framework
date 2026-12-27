@@ -17,7 +17,8 @@ from __future__ import annotations
 
 import asyncio
 import os
-from typing import Any, Dict, List, Optional
+from typing import Any
+from urllib.parse import quote
 
 from core.engine import ReconEngine
 from core.utils import sha1_hex
@@ -26,17 +27,17 @@ RANGE_API = "https://api.pwnedpasswords.com/range/{prefix}"
 ACCOUNT_API = "https://haveibeenpwned.com/api/v3/breachedaccount/{account}"
 
 
-async def k_anonymity_lookup(engine: ReconEngine, value: str) -> Dict[str, Any]:
+async def k_anonymity_lookup(engine: ReconEngine, value: str) -> dict[str, Any]:
     """Check one value against the HIBP range API using k-anonymity."""
     digest = sha1_hex(value)
     prefix, suffix = digest[:5], digest[5:]
 
     res = await engine.fetch(RANGE_API.format(prefix=prefix), read_body=True)
     if res.error:
-        return {"value": value, "sha1": digest, "exposed": None,
+        return {"value": value, "prefix_sent": prefix, "exposed": None,
                 "error": f"request failed ({res.error})"}
     if res.status != 200:
-        return {"value": value, "sha1": digest, "exposed": None,
+        return {"value": value, "prefix_sent": prefix, "exposed": None,
                 "error": f"range API returned HTTP {res.status}"}
 
     count = 0
@@ -51,7 +52,6 @@ async def k_anonymity_lookup(engine: ReconEngine, value: str) -> Dict[str, Any]:
 
     return {
         "value": value,
-        "sha1": digest,
         "prefix_sent": prefix,
         "exposed": count > 0,
         "count": count,
@@ -60,10 +60,10 @@ async def k_anonymity_lookup(engine: ReconEngine, value: str) -> Dict[str, Any]:
 
 async def hibp_account_lookup(
     engine: ReconEngine, email: str, api_key: str
-) -> Dict[str, Any]:
+) -> dict[str, Any]:
     """Official HIBP v3 breach list for an e-mail address (paid key)."""
     res, data = await engine.fetch_json(
-        ACCOUNT_API.format(account=email),
+        ACCOUNT_API.format(account=quote(email, safe="")),
         headers={"hibp-api-key": api_key, "Accept": "application/json"},
     )
     if res.error:
@@ -84,7 +84,7 @@ async def hibp_account_lookup(
     }
 
 
-def _candidates(identifier: str) -> List[str]:
+def _candidates(identifier: str) -> list[str]:
     """Normalize an identifier into lookup candidates (deduplicated)."""
     values = [identifier, identifier.lower()]
     seen, out = set(), []
@@ -100,8 +100,8 @@ async def check_identifier(
     engine: ReconEngine,
     identifier: str,
     kind: str = "auto",
-    api_key: Optional[str] = None,
-) -> Dict[str, Any]:
+    api_key: str | None = None,
+) -> dict[str, Any]:
     """Full breach report for an e-mail or username."""
     api_key = api_key or os.getenv("HIBP_API_KEY", "").strip()
     looks_like_email = "@" in identifier
@@ -112,11 +112,13 @@ async def check_identifier(
         *(k_anonymity_lookup(engine, c) for c in _candidates(identifier))
     )
 
-    exposed = any(r.get("exposed") for r in results)
+    positive = any(r.get("exposed") for r in results)
+    lookup_failed = bool(results) and all(r.get("exposed") is None for r in results)
+    exposed = True if positive else None if lookup_failed else False
     total = max((r.get("count", 0) for r in results), default=0)
     errors = [r["error"] for r in results if r.get("error")]
 
-    report: Dict[str, Any] = {
+    report: dict[str, Any] = {
         "identifier": identifier,
         "kind": kind,
         "k_anonymity": {
@@ -127,7 +129,7 @@ async def check_identifier(
         "note": "k-anonymity match = SHA-1 of the value exists in HIBP's breached-data corpus.",
     }
 
-    if errors and not exposed:
+    if errors and exposed is not True:
         report["errors"] = errors
 
     # Optional deep check for e-mails when a paid HIBP key is available.

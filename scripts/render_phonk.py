@@ -103,7 +103,7 @@ class Backdrop:
                                       (0.6, 0.35, 0.35, (120, 40, 160), 30)):
             r = fr * max(self.W, self.H)
             d.ellipse((fx * self.W - r, fy * self.H - r, fx * self.W + r, fy * self.H + r),
-                      fill=col + (al,))
+                      fill=(*col, al))
         return g.filter(ImageFilter.GaussianBlur(90))
 
     def frame(self, img, t, hue_shift=0):
@@ -210,7 +210,6 @@ def slam_word(img, d, W, H, word, tl, s):
 # globe (numpy wireframe)
 # ---------------------------------------------------------------------------
 def globe_layer(size, rot):
-    n = 600
     lat = np.linspace(-1.35, 1.35, 10)
     pts = []
     for la in lat:  # latitude circles
@@ -231,7 +230,6 @@ def globe_layer(size, rot):
     tilt = np.array([[1, 0, 0], [0, math.cos(0.4), -math.sin(0.4)], [0, math.sin(0.4), math.cos(0.4)]])
     img = Image.new("RGBA", (size, size), (0, 0, 0, 0))
     d = ImageDraw.Draw(img)
-    r = size * 0.42
     for P in pts:
         Q = (tilt @ R @ P).T
         xs = (Q[:, 0] * 0.5 + 0.5) * size
@@ -263,7 +261,7 @@ class Painter:
         self.bd = Backdrop(W, H)
 
     def frame(self, t):
-        W, H, s = self.W, self.H, self.s
+        W, H, _s = self.W, self.H, self.s
         img = Image.new("RGB", (W, H), (4, 6, 10))
         self.bd.frame(img, t)
         d = ImageDraw.Draw(img, "RGBA")

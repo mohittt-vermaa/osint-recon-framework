@@ -1,0 +1,63 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "osint-recon-framework"
+version = "1.1.0"
+description = "ORF-5 — an async, public-data-only OSINT and reconnaissance toolkit."
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+authors = [{ name = "Mohit Verma" }]
+keywords = ["osint", "asyncio", "aiohttp", "username-recon", "metadata", "telegram-bot"]
+classifiers = [
+  "Environment :: Console",
+  "Intended Audience :: Developers",
+  "License :: OSI Approved :: MIT License",
+  "Operating System :: OS Independent",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3.10",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
+  "Topic :: Internet",
+  "Topic :: Security",
+]
+dependencies = [
+  "aiohttp>=3.10.5,<4",
+  "aiogram>=3.13,<4",
+  "beautifulsoup4>=4.12.3,<5",
+  "colorama>=0.4.6,<1",
+  "python-dotenv>=1.0.1,<2",
+]
+
+[project.optional-dependencies]
+dev = ["ruff>=0.8"]
+
+[project.scripts]
+orf = "interfaces.cli:main"
+
+[project.urls]
+Homepage = "https://github.com/mohittt-vermaa/osint-recon-framework"
+Repository = "https://github.com/mohittt-vermaa/osint-recon-framework"
+Issues = "https://github.com/mohittt-vermaa/osint-recon-framework/issues"
+
+[tool.setuptools.packages.find]
+include = ["config*", "core*", "interfaces*", "modules*"]
+
+[tool.setuptools.package-data]
+config = ["*.json"]
+
+[tool.ruff]
+target-version = "py310"
+line-length = 100
+extend-exclude = [".venv", "docs", "social"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM", "RUF"]
+ignore = ["E501"]
+
+[tool.ruff.lint.per-file-ignores]
+"scripts/*.py" = ["E402", "F401"]
+"tests/*.py" = ["S101"]

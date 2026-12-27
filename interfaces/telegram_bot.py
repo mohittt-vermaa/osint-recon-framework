@@ -15,7 +15,6 @@ from __future__ import annotations
 
 import html
 import logging
-from typing import List
 
 from aiogram import Bot, Dispatcher, Router
 from aiogram.client.default import DefaultBotProperties
@@ -81,12 +80,12 @@ async def cmd_username(message: Message, command: CommandObject) -> None:
     try:
         async with ReconEngine(max_concurrency=15) as engine:
             results = await username_recon.scan(engine, username)
-    except Exception as exc:  # noqa: BLE001
+    except Exception as exc:
         await status.edit_text(f"⚠️ Scan failed: {_esc(exc)}")
         return
 
     summary = username_recon.summarize(results)
-    lines: List[str] = [
+    lines: list[str] = [
         f"<b>Username scan: {_esc(username)}</b>",
         "  ".join(f"{k}: {v}" for k, v in sorted(summary.items())),
         "",
@@ -115,7 +114,7 @@ async def cmd_gamestats(message: Message, command: CommandObject) -> None:
     try:
         async with ReconEngine() as engine:
             report = await game_stats.lookup(engine, game, identifier)
-    except Exception as exc:  # noqa: BLE001
+    except Exception as exc:
         await status.edit_text(f"⚠️ Lookup failed: {_esc(exc)}")
         return
 
@@ -150,7 +149,7 @@ async def cmd_metadata(message: Message, command: CommandObject) -> None:
     try:
         async with ReconEngine() as engine:
             report = await metadata_extractor.extract(engine, url)
-    except Exception as exc:  # noqa: BLE001
+    except Exception as exc:
         await status.edit_text(f"⚠️ Extraction failed: {_esc(exc)}")
         return
 
@@ -181,7 +180,7 @@ async def cmd_breach(message: Message, command: CommandObject) -> None:
     try:
         async with ReconEngine() as engine:
             report = await breach_checker.check_identifier(engine, identifier)
-    except Exception as exc:  # noqa: BLE001
+    except Exception as exc:
         await status.edit_text(f"⚠️ Check failed: {_esc(exc)}")
         return
 
@@ -192,10 +191,10 @@ async def cmd_breach(message: Message, command: CommandObject) -> None:
 
     if k["exposed"]:
         text = (f"🚨 <b>EXPOSED</b>\n{_esc(identifier)} appears in the HIBP breached-data corpus "
-                f"(up to {k['max_occurrences']} occurrence(s)).\nSHA-1: <code>{k['candidates'][0]['sha1']}</code>")
+                f"(up to {k['max_occurrences']} occurrence(s)).\nHash prefix sent: <code>{k['candidates'][0]['prefix_sent']}</code>")
     else:
         text = (f"✅ <b>NO MATCH</b>\n{_esc(identifier)} was not found in the HIBP breached-data corpus.\n"
-                f"SHA-1: <code>{k['candidates'][0]['sha1']}</code>")
+                f"Hash prefix sent: <code>{k['candidates'][0]['prefix_sent']}</code>")
     await status.edit_text(text)
 
 
